@@ -1,4 +1,5 @@
-"""score.py RUNS... : a fact is kept only if the answer follows the page both times, original and changed."""
+"""score.py RUNS... : a fact is kept only if the answer follows the page both times, original and changed. A fact with no answer is not kept.
+A row needs report, version, model, method, ratio (the share of memory removed) and answers {id: text}. next_same and nll are optional."""
 import json,sys,glob,re,os,collections,random
 W=os.path.dirname(os.path.abspath(__file__))
 ONES='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
@@ -46,20 +47,20 @@ if __name__=='__main__':
         G=collections.defaultdict(dict)
         for (m,me,ra,rep,v),d in R.items():
             if m==model:G[me,ra][rep,v]=d
-        reps={r for r,v in G['full',0]};full=set()
+        reps={r for r,v in G['full',0]};full=set();ids={}
+        if not reps:sys.exit(f'{model}: no full-memory rows (method "full", ratio 0). Facts are counted only where the full memory is right.')
         for rep in reps:
             A,B=G['full',0].get((rep,'A')),G['full',0].get((rep,'B'))
-            if A and B:full|={i for i in A['answers'] if verdict(F[i],A['answers'][i],'A')=='page' and verdict(F[i],B['answers'][i],'B')=='page'}
+            if A and B:ids[rep]=[i for i in A['answers'] if verdict(F[i],A['answers'][i],'A')=='page' and verdict(F[i],B['answers'].get(i,''),'B')=='page'];full|=set(ids[rep])
         n=sum(len(G['full',0][r,'A']['answers']) for r in reps if (r,'A') in G['full',0]);print(f'\n{model}: {n} facts in {len(reps)} reports; full memory reads both versions right on {len(full)} ({100*len(full)/n:.0f}%)')
         print(f'{"method":20}{"x smaller":>9} {"facts kept":>22} {"old value on changed page":>26} {"same next word":>15} {"nll":>7}')
         for (me,ra),d in sorted(G.items(),key=lambda x:(x[0][0]!='full',x[0])):
             kept=[];stale=[];same=[];nll=[]
-            for rep in {r for r,v in d}:
+            for rep in sorted({r for r,v in d}):
                 if (rep,'A') not in d or (rep,'B') not in d:continue
                 a,b=d[rep,'A'],d[rep,'B']
-                for i in a['answers']:
-                    if i in full:
-                        va,vb=verdict(F[i],a['answers'][i],'A'),verdict(F[i],b['answers'][i],'B');kept.append(va==vb=='page');stale.append(vb=='other')
-                same+=[x['next_same'] for x in(a,b) if x['next_same'] is not None];nll+=[a['nll'],b['nll']]
+                for i in ids.get(rep,[]):
+                    va,vb=verdict(F[i],a['answers'].get(i,''),'A'),verdict(F[i],b['answers'].get(i,''),'B');kept.append(va==vb=='page');stale.append(vb=='other')
+                same+=[x['next_same'] for x in(a,b) if x.get('next_same') is not None];nll+=[x['nll'] for x in(a,b) if x.get('nll') is not None]
             if kept:
-                lo,hi=boot(kept);print(f'{me:20}{1/(1-ra):>8.0f}x {sum(kept):>4}/{len(kept)} {100*sum(kept)/len(kept):>4.0f}% [{100*lo:.0f}-{100*hi:.0f}] {100*sum(stale)/len(stale):>20.0f}% {100*sum(same)/max(1,len(same)):>14.1f}% {sum(nll)/len(nll):>8.3f}')
+                lo,hi=boot(kept);print(f'{me:20}{1/(1-ra):>8.0f}x {sum(kept):>4}/{len(kept)} {100*sum(kept)/len(kept):>4.0f}% [{100*lo:.0f}-{100*hi:.0f}] {100*sum(stale)/len(stale):>20.0f}% '+(f'{100*sum(same)/len(same):>14.1f}%' if same else f'{"-":>15}')+(f' {sum(nll)/len(nll):>8.3f}' if nll else f' {"-":>8}'))

@@ -62,6 +62,37 @@ One report takes about 20 minutes on a 24 GB card. `results/` has every answer b
 
 We followed these steps once from an empty environment, on a different card and a newer PyTorch, for four of the methods on the Hudson River report. A few answers were worded differently. The counts were the same: 37, 37, 36 and 7 of 37 for full memory, 4-bit, KVzip and SnapKV. A wrong answer can come out as another wrong answer: SnapKV put the airplane at 2,188 feet in our run (the one in the video and in `results/`) and at 2,118 in this one. The report says 2,818.
 
+## Add your method
+
+Run it and open a pull request with your numbers, good or bad.
+
+**If it runs in kvpress**, add a line to `METHODS` in `swap.py`, then:
+
+```
+ARMS=full,yours python swap.py AAR1003 your/model
+```
+
+**If it does not**, take the pages and questions as plain text and use your own code:
+
+```
+python pages.py > pages.jsonl
+```
+
+Each line is one page with its questions. Write one line of answers for each, once for your method and once for the same model with its full memory (`"method": "full", "ratio": 0`):
+
+```
+{"report": "AAR1003", "version": "A", "model": "your-model", "method": "yours", "ratio": 0.75, "answers": {"AAR1003-00": "1524:54"}}
+```
+
+`ratio` is the share of memory removed. If your method keeps everything and reads less of it, put 0 and say in the pull request how much it reads. Then `python score.py answers.jsonl` counts the facts.
+
+To keep it fair:
+
+- The memory is compressed before any question is seen, and every question starts from that same memory.
+- The page comes first and the question right after it, in one user turn of the model's own chat format. Thinking off, no sampling, up to 72 new tokens.
+- Run all 12 reports, or say which ones you ran. A fact with no answer counts as lost.
+- Put the raw answers in `results/`, and link the code that made them.
+
 ## Credit
 
 - [ExactRecall-KV](https://github.com/m2g-ai/exact-recall-kv) (Chueh, Huang and Fei, 2026) showed first that next-word scores can improve while exact recall fails, using planted codes in long texts. This test uses real reports and a changed copy of each.
