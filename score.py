@@ -31,7 +31,10 @@ def load(paths):
         for f in glob.glob(p,recursive=True):
             for l in open(f):
                 d=json.loads(l)
-                if 'error' not in d:R[d['model'],d['method'],d['ratio'],d['report'],d['version']]=d
+                if 'error' not in d:
+                    k=d['model'],d['method'],d['ratio'],d['report'],d['version']
+                    if k in R:R.setdefault(('error',),[]).append((d['method'],d['ratio'],'answered more than once, the last answers count'))
+                    R[k]=d
                 else:R.setdefault(('error',),[]).append((d['method'],d['ratio'],d['error'][:120]))
     return F,R
 def verdict(f,a,v):
@@ -51,16 +54,15 @@ if __name__=='__main__':
         if not reps:sys.exit(f'{model}: no full-memory rows (method "full", ratio 0). Facts are counted only where the full memory is right.')
         for rep in reps:
             A,B=G['full',0].get((rep,'A')),G['full',0].get((rep,'B'))
-            if A and B:ids[rep]=[i for i in A['answers'] if verdict(F[i],A['answers'][i],'A')=='page' and verdict(F[i],B['answers'].get(i,''),'B')=='page'];full|=set(ids[rep])
+            if A and B:ids[rep]=[i for i in A['answers'] if verdict(F[i],A['answers'][i] or '','A')=='page' and verdict(F[i],B['answers'].get(i) or '','B')=='page'];full|=set(ids[rep])
         n=sum(len(G['full',0][r,'A']['answers']) for r in reps if (r,'A') in G['full',0]);print(f'\n{model}: {n} facts in {len(reps)} reports; full memory reads both versions right on {len(full)} ({100*len(full)/n:.0f}%)')
         print(f'{"method":20}{"x smaller":>9} {"facts kept":>22} {"old value on changed page":>26} {"same next word":>15} {"nll":>7}')
         for (me,ra),d in sorted(G.items(),key=lambda x:(x[0][0]!='full',x[0])):
             kept=[];stale=[];same=[];nll=[]
             for rep in sorted({r for r,v in d}):
-                if (rep,'A') not in d or (rep,'B') not in d:continue
-                a,b=d[rep,'A'],d[rep,'B']
+                a,b=d.get((rep,'A'),{'answers':{}}),d.get((rep,'B'),{'answers':{}})
                 for i in ids.get(rep,[]):
-                    va,vb=verdict(F[i],a['answers'].get(i,''),'A'),verdict(F[i],b['answers'].get(i,''),'B');kept.append(va==vb=='page');stale.append(vb=='other')
+                    va,vb=verdict(F[i],a['answers'].get(i) or '','A'),verdict(F[i],b['answers'].get(i) or '','B');kept.append(va==vb=='page');stale.append(vb=='other')
                 same+=[x['next_same'] for x in(a,b) if x.get('next_same') is not None];nll+=[x['nll'] for x in(a,b) if x.get('nll') is not None]
             if kept:
-                lo,hi=boot(kept);print(f'{me:20}{1/(1-ra):>8.0f}x {sum(kept):>4}/{len(kept)} {100*sum(kept)/len(kept):>4.0f}% [{100*lo:.0f}-{100*hi:.0f}] {100*sum(stale)/len(stale):>20.0f}% '+(f'{100*sum(same)/len(same):>14.1f}%' if same else f'{"-":>15}')+(f' {sum(nll)/len(nll):>8.3f}' if nll else f' {"-":>8}'))
+                lo,hi=boot(kept);print(f'{me:20}{1/(1-ra):>8.0f}x {sum(kept):>4}/{len(kept)} {100*sum(kept)/len(kept):>4.0f}% [{100*lo:.0f}-{100*hi:.0f}] {100*sum(stale)/len(stale):>20.0f}% '+(f'{100*sum(same)/len(same):>14.1f}%' if same else f'{"-":>15}')+(f' {sum(nll)/len(nll):>8.3f}' if nll else f' {"-":>8}')+(f'  ({some} of {len(ids)} reports)' if (some:=len({r for r,v in d}&set(ids)))<len(ids) else ''))
