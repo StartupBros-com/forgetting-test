@@ -4,14 +4,9 @@ Also records how often the compressed memory picks the same next word as the ful
 import sys,json,os,time,torch
 from transformers import pipeline,DynamicCache,AutoTokenizer
 import kvpress as K
+from pages import build,ask
 rep,model=sys.argv[1:3];OUT=os.environ.get('OUT','out');os.makedirs(OUT,exist_ok=True)
-D=json.load(open(f'facts/{rep}.json'));T=D['text']
-P=T.split('\n\n');tail=[]
-while len(' '.join(tail).split())<350:tail.insert(0,P.pop())     # what follows the page, for the next-word score
-ctx='\n\n'.join(P);cont='\n\n'+'\n\n'.join(tail);F=[f for f in D['facts'] if ctx.count(f['sentence'])==1]
-B=ctx
-for f in F:B=B.replace(f['sentence'],f['sentence'].replace(f['old'],f['new']))
-assert all(f['sentence'].replace(f['old'],f['new']) in B for f in F)
+ctx,B,cont,F=build(rep)
 R=[float(x) for x in os.environ.get('RATIOS','.5,.75,.9,.95').split(',')]
 from dataclasses import dataclass
 @dataclass
@@ -40,7 +35,7 @@ arms=[('full',0)]+[('bits4',1-4.5/16),('bits2',1-2.5/16)]+[(m,r) for m in METHOD
 only=os.environ.get('ARMS');arms=[a for a in arms if not only or a[0] in only.split(',')]
 pipe=pipeline('kv-press-text-generation',model=model,device_map='cuda:0',dtype=torch.bfloat16,model_kwargs={'attn_implementation':'sdpa'});tok=pipe.tokenizer;M=pipe.model
 cids=tok.encode(cont,add_special_tokens=False,return_tensors='pt').cuda()[:,:400]
-Qs=['\n\nUsing only the text above, answer in as few words as possible. '+f['question'] for f in F];ref={};t0=time.time();LIMIT=72   # 28 cut off a quarter of the wordier answers before they reached the value
+Qs=[ask(f) for f in F];ref={};t0=time.time();LIMIT=72   # 28 cut off a quarter of the wordier answers before they reached the value
 with open(f'{OUT}/rows.jsonl','a') as out:
     for m,r in arms:
         for v,text in(('A',ctx),('B',B)):
